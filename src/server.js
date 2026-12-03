@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { createReadStream, watch } from 'node:fs';
+import { createReadStream, statSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,33 +58,26 @@ async function isFile(path) {
   }
 }
 
-async function fileVersion(path) {
+const pollMs = 200;
+
+function fileVersion(path) {
   try {
-    const { mtimeMs, size } = await stat(path);
-    return `${mtimeMs}:${size}`;
+    const { mtimeMs, size, ino } = statSync(path);
+    return `${ino}:${mtimeMs}:${size}`;
   } catch {
     return 'missing';
   }
 }
 
 function watchFile(path, onChange) {
-  const name = basename(path);
-  let timer;
   let lastVersion = fileVersion(path);
-  const checkForChange = async () => {
-    const [before, now] = await Promise.all([lastVersion, fileVersion(path)]);
-    lastVersion = Promise.resolve(now);
-    if (now !== before) onChange();
-  };
-  const watcher = watch(dirname(path), (_event, changed) => {
-    if (changed !== name) return;
-    clearTimeout(timer);
-    timer = setTimeout(checkForChange, 50);
-  });
-  return () => {
-    clearTimeout(timer);
-    watcher.close();
-  };
+  const timer = setInterval(() => {
+    const version = fileVersion(path);
+    if (version === lastVersion) return;
+    lastVersion = version;
+    onChange();
+  }, pollMs);
+  return () => clearInterval(timer);
 }
 
 export function startServer({ root, idleMs = 5000, startupMs = 30000 }) {
@@ -95,14 +88,13 @@ export function startServer({ root, idleMs = 5000, startupMs = 30000 }) {
 
   function subscribe(req, res, pagePath) {
     clearTimeout(shutdownTimer);
+    const stopWatching = pagePath ? watchFile(pagePath, () => res.writableEnded || res.write('data: reload\n\n')) : () => {};
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-store',
       Connection: 'keep-alive',
     });
     res.write('retry: 500\n\n');
-
-    const stopWatching = pagePath ? watchFile(pagePath, () => res.writableEnded || res.write('data: reload\n\n')) : () => {};
     const page = { res, stopWatching };
     openPages.add(page);
 
