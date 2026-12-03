@@ -58,13 +58,28 @@ async function isFile(path) {
   }
 }
 
+async function fileVersion(path) {
+  try {
+    const { mtimeMs, size } = await stat(path);
+    return `${mtimeMs}:${size}`;
+  } catch {
+    return 'missing';
+  }
+}
+
 function watchFile(path, onChange) {
   const name = basename(path);
   let timer;
+  let lastVersion = fileVersion(path);
+  const checkForChange = async () => {
+    const [before, now] = await Promise.all([lastVersion, fileVersion(path)]);
+    lastVersion = Promise.resolve(now);
+    if (now !== before) onChange();
+  };
   const watcher = watch(dirname(path), (_event, changed) => {
     if (changed !== name) return;
     clearTimeout(timer);
-    timer = setTimeout(onChange, 50);
+    timer = setTimeout(checkForChange, 50);
   });
   return () => {
     clearTimeout(timer);
@@ -87,7 +102,7 @@ export function startServer({ root, idleMs = 5000, startupMs = 30000 }) {
     });
     res.write('retry: 500\n\n');
 
-    const stopWatching = pagePath ? watchFile(pagePath, () => res.write('data: reload\n\n')) : () => {};
+    const stopWatching = pagePath ? watchFile(pagePath, () => res.writableEnded || res.write('data: reload\n\n')) : () => {};
     const page = { res, stopWatching };
     openPages.add(page);
 
