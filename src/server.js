@@ -80,7 +80,8 @@ function watchFile(path, onChange) {
   return () => clearInterval(timer);
 }
 
-export function startServer({ root, idleMs = 5000, startupMs = 30000 }) {
+export function startServer({ root, idleMs = 5000, startupMs = 30000, timers = globalThis }) {
+  const { setTimeout, clearTimeout } = timers;
   const openPages = new Set();
   let shutdownTimer = setTimeout(() => close(), startupMs);
   let resolveClosed;

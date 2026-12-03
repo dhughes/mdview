@@ -207,34 +207,83 @@ test('does not reload when the file system reports a change but the file is the 
   events.close();
 });
 
+function manualClock() {
+  const pending = new Map();
+  const listeners = new Set();
+  let nextId = 1;
+  return {
+    setTimeout(callback, ms) {
+      const id = nextId++;
+      pending.set(id, { callback, ms });
+      listeners.forEach((listener) => listener());
+      return id;
+    },
+    clearTimeout(id) {
+      pending.delete(id);
+    },
+    scheduled: () => [...pending.values()].map(({ ms }) => ms),
+    fireAll() {
+      const due = [...pending.values()];
+      pending.clear();
+      due.forEach(({ callback }) => callback());
+    },
+    waitUntilScheduled(ms) {
+      return new Promise((resolve, reject) => {
+        const timer = globalThis.setTimeout(() => reject(new Error(`nothing was scheduled for ${ms}ms`)), 5000);
+        const check = () => {
+          if (!this.scheduled().includes(ms)) return;
+          globalThis.clearTimeout(timer);
+          listeners.delete(check);
+          resolve();
+        };
+        listeners.add(check);
+        check();
+      });
+    },
+  };
+}
+
 test('stays running while a page is open', async () => {
-  await start({ idleMs: 100 });
+  const clock = manualClock();
+  await start({ timers: clock });
   const events = openEvents(server.url, '/docs/notes.md');
   await events.ready;
-  assert.equal(await isClosed(server, 400), false);
+  assert.deepEqual(clock.scheduled(), []);
+  clock.fireAll();
+  assert.equal(await isClosed(server, 200), false);
   events.close();
 });
 
 test('shuts down after the last page closes', async () => {
-  await start({ idleMs: 100 });
+  const clock = manualClock();
+  await start({ timers: clock, idleMs: 4321 });
   const events = openEvents(server.url, '/docs/notes.md');
   await events.ready;
   events.close();
+  await clock.waitUntilScheduled(4321);
+  clock.fireAll();
   assert.equal(await isClosed(server, 5000), true);
 });
 
 test('keeps running if the page reconnects quickly, as it does on reload', async () => {
-  await start({ idleMs: 1000 });
+  const clock = manualClock();
+  await start({ timers: clock, idleMs: 4321 });
   const first = openEvents(server.url, '/docs/notes.md');
   await first.ready;
   first.close();
+  await clock.waitUntilScheduled(4321);
   const second = openEvents(server.url, '/docs/notes.md');
   await second.ready;
-  assert.equal(await isClosed(server, 2000), false);
+  assert.deepEqual(clock.scheduled(), []);
+  clock.fireAll();
+  assert.equal(await isClosed(server, 200), false);
   second.close();
 });
 
 test('shuts down if no page ever connects', async () => {
-  await start({ startupMs: 150 });
+  const clock = manualClock();
+  await start({ timers: clock, startupMs: 1234 });
+  assert.deepEqual(clock.scheduled(), [1234]);
+  clock.fireAll();
   assert.equal(await isClosed(server, 5000), true);
 });
