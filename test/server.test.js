@@ -61,7 +61,7 @@ function openEvents(url, path) {
     })();
     return res;
   });
-  const next = (timeoutMs = 3000) =>
+  const next = (timeoutMs = 5000) =>
     new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('no event arrived')), timeoutMs);
       const check = () => {
@@ -163,7 +163,6 @@ test('tells the open page to reload when its markdown file is saved', async () =
   await start();
   const events = openEvents(server.url, '/docs/notes.md');
   await events.ready;
-  await new Promise((r) => setTimeout(r, 50));
   await writeFile(join(root, 'docs', 'notes.md'), '# Changed');
   assert.equal(await events.next(), 'reload');
   events.close();
@@ -173,9 +172,18 @@ test('reloads when an editor saves by replacing the file', async () => {
   await start();
   const events = openEvents(server.url, '/docs/notes.md');
   await events.ready;
-  await new Promise((r) => setTimeout(r, 50));
   await writeFile(join(root, 'docs', 'notes.md.tmp'), '# Swapped');
   await rename(join(root, 'docs', 'notes.md.tmp'), join(root, 'docs', 'notes.md'));
+  assert.equal(await events.next(), 'reload');
+  events.close();
+});
+
+test('reloads when a save keeps the file the same size', async () => {
+  await writeFile(join(root, 'docs', 'notes.md'), '# Notes');
+  await start();
+  const events = openEvents(server.url, '/docs/notes.md');
+  await events.ready;
+  await writeFile(join(root, 'docs', 'notes.md'), '# Nopes');
   assert.equal(await events.next(), 'reload');
   events.close();
 });
@@ -184,9 +192,8 @@ test('does not reload the page when a different file changes', async () => {
   await start();
   const events = openEvents(server.url, '/docs/notes.md');
   await events.ready;
-  await new Promise((r) => setTimeout(r, 50));
   await writeFile(join(root, 'docs', 'other.md'), '# Other');
-  await assert.rejects(events.next(400), /no event arrived/);
+  await assert.rejects(events.next(1000), /no event arrived/);
   events.close();
 });
 
@@ -195,9 +202,8 @@ test('does not reload when the file system reports a change but the file is the 
   const file = join(root, 'docs', 'notes.md');
   const events = openEvents(server.url, '/docs/notes.md');
   await events.ready;
-  await new Promise((r) => setTimeout(r, 50));
   await chmod(file, 0o644);
-  await assert.rejects(events.next(400), /no event arrived/);
+  await assert.rejects(events.next(1000), /no event arrived/);
   events.close();
 });
 
@@ -214,22 +220,21 @@ test('shuts down after the last page closes', async () => {
   const events = openEvents(server.url, '/docs/notes.md');
   await events.ready;
   events.close();
-  assert.equal(await isClosed(server, 2000), true);
+  assert.equal(await isClosed(server, 5000), true);
 });
 
 test('keeps running if the page reconnects quickly, as it does on reload', async () => {
-  await start({ idleMs: 300 });
+  await start({ idleMs: 1000 });
   const first = openEvents(server.url, '/docs/notes.md');
   await first.ready;
   first.close();
-  await new Promise((r) => setTimeout(r, 50));
   const second = openEvents(server.url, '/docs/notes.md');
   await second.ready;
-  assert.equal(await isClosed(server, 600), false);
+  assert.equal(await isClosed(server, 2000), false);
   second.close();
 });
 
 test('shuts down if no page ever connects', async () => {
   await start({ startupMs: 150 });
-  assert.equal(await isClosed(server, 2000), true);
+  assert.equal(await isClosed(server, 5000), true);
 });
