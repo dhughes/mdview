@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, rename, realpath } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, rename, realpath, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
@@ -186,6 +186,17 @@ test('does not reload the page when a different file changes', async () => {
   await events.ready;
   await new Promise((r) => setTimeout(r, 50));
   await writeFile(join(root, 'docs', 'other.md'), '# Other');
+  await assert.rejects(events.next(400), /no event arrived/);
+  events.close();
+});
+
+test('does not reload when the file system reports a change but the file is the same', async () => {
+  await start();
+  const file = join(root, 'docs', 'notes.md');
+  const events = openEvents(server.url, '/docs/notes.md');
+  await events.ready;
+  await new Promise((r) => setTimeout(r, 50));
+  await chmod(file, 0o644);
   await assert.rejects(events.next(400), /no event arrived/);
   events.close();
 });
