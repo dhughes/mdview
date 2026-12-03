@@ -1,0 +1,29 @@
+{
+  "name": "mdview",
+  "version": "1.0.0",
+  "description": "Open a markdown file rendered in your browser, with Mermaid and ELK diagrams, offline and live-reloading",
+  "license": "MIT",
+  "author": "Doug Hughes",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dhughes/mdview.git"
+  },
+  "type": "module",
+  "bin": {
+    "mdview": "bin/mdview.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-include='bin/**'"
+  },
+  "private": true,
+  "dependencies": {
+    "@mermaid-js/layout-elk": "^1.0.2",
+    "github-markdown-css": "^5.9.0",
+    "marked": "^18.4.0",
+    "mermaid": "^12.4.1"
+  }
+}

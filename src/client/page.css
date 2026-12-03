@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background-color: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background-color: #0d1117;
+  }
+}
+
+.markdown-body {
+  box-sizing: border-box;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 45px;
+}
+
+.markdown-body pre.mermaid {
+  background: transparent;
+  text-align: center;
+  cursor: zoom-in;
+}
+
+.markdown-body pre.mermaid.full-size {
+  cursor: zoom-out;
+}
+
+.markdown-body pre.mermaid.full-size svg {
+  max-width: none !important;
+}
+
+@media (max-width: 767px) {
+  .markdown-body {
+    padding: 15px;
+  }
+}
